@@ -6,6 +6,7 @@ Personal iOS 16+ SwiftUI app that plays a mantra audio file on repeat, optionall
 ## Features
 - Import audio from Files (mp3/m4a/wav via `UIDocumentPicker`)
 - Optional background music (BGM) imported from Files and played simultaneously
+- Adjustable BGM volume (slider in the main screen)
 - Background playback using `AVAudioSession` + UIBackgroundModes (`audio`)
 - Looping with per-loop completion counting and immediate restart
 - Persisted count and audio metadata in `UserDefaults` (never auto-resets)
@@ -19,6 +20,7 @@ Personal iOS 16+ SwiftUI app that plays a mantra audio file on repeat, optionall
 ## Usage
 - **Select audio**: Tap “Select audio from Files” to import; replaces any previous file.
 - **Select BGM (optional)**: Tap “Select BGM from Files” to import; use “Clear BGM” to disable.
+- **BGM volume**: Use the “BGM volume” slider to adjust the background track volume (0–100%).
 - **Play/Pause**: Toggles playback. Playback continues in background.
 - **BGM behavior**: Starts/stops together with the mantra.
 - **Counter**: Increments only after a full playthrough completes.

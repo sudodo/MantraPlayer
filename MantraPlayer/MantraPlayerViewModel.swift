@@ -20,6 +20,7 @@ final class MantraPlayerViewModel: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var audioDisplayName: String?
     @Published private(set) var bgmDisplayName: String?
+    @Published var bgmVolume: Float
     @Published var isAlertPresented = false
     @Published private(set) var alertMessage: String?
     @Published var showResetConfirmation = false
@@ -43,6 +44,7 @@ final class MantraPlayerViewModel: ObservableObject {
         static let audioDisplayName = "mantra_audioDisplayName"
         static let bgmFileName = "bgm_audioFileName"
         static let bgmDisplayName = "bgm_audioDisplayName"
+        static let bgmVolume = "bgm_volume"
     }
 
     init(
@@ -64,6 +66,12 @@ final class MantraPlayerViewModel: ObservableObject {
         self.nowPlayingUpdater = nowPlayingUpdater
         self.remoteCommandConfigurator = remoteCommandConfigurator
         self.playCount = userDefaults.integer(forKey: Keys.playCount)
+
+        if userDefaults.object(forKey: Keys.bgmVolume) != nil {
+            self.bgmVolume = max(0.0, min(userDefaults.float(forKey: Keys.bgmVolume), 1.0))
+        } else {
+            self.bgmVolume = 0.35
+        }
 
         loadSavedAudio()
         setupCallbacks()
@@ -105,6 +113,7 @@ final class MantraPlayerViewModel: ObservableObject {
                 if fileManager.fileExists(atPath: bgmURL.path) {
                     try bgmPlayer.load(url: bgmURL)
                     bgmPlayer.setNumberOfLoops(-1)
+                    bgmPlayer.volume = bgmVolume
                     bgmPlayer.play()
                 } else {
                     handleMissingBgmFile()
@@ -181,6 +190,14 @@ final class MantraPlayerViewModel: ObservableObject {
         } catch {
             presentAlert(message: "Failed to import BGM file: \(error.localizedDescription)")
         }
+    }
+
+    func setBgmVolume(_ volume: Float) {
+        let clamped = max(0.0, min(volume, 1.0))
+        bgmVolume = clamped
+        userDefaults.set(clamped, forKey: Keys.bgmVolume)
+        userDefaults.synchronize()
+        bgmPlayer.volume = clamped
     }
 
     func clearBgm() {

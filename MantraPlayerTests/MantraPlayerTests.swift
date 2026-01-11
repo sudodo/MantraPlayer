@@ -1,10 +1,12 @@
+import Foundation
 import XCTest
 @testable import MantraPlayer
 
 final class MantraPlayerTests: XCTestCase {
     func testPlaybackCompletionIncrementsCountAndRestarts() async throws {
-        let defaults = UserDefaults(suiteName: "MantraPlayerTests.playback")!
-        defaults.removePersistentDomain(forName: "MantraPlayerTests.playback")
+        let suiteName = "MantraPlayerTests.playback"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
 
         let tempDir = try makeTempDirectory()
         let sampleAudio = tempDir.appendingPathComponent("sample.m4a")
@@ -12,118 +14,111 @@ final class MantraPlayerTests: XCTestCase {
 
         let mockPlayer = MockAudioPlayer()
 
-        let viewModel = await MainActor.run {
-            MantraPlayerViewModel(
-                userDefaults: defaults,
-                fileManager: FileManager.default,
-                documentsDirectory: tempDir,
-                mantraAudioPlayer: mockPlayer,
-                bgmAudioPlayer: MockAudioPlayer(),
-                audioSessionConfigurator: StubAudioSessionConfigurator(),
-                nowPlayingUpdater: StubNowPlayingUpdater(),
-                remoteCommandConfigurator: NoopRemoteCommandConfigurator()
-            )
-        }
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: mockPlayer,
+            bgmAudioPlayer: MockAudioPlayer(),
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator()
+        )
 
-        await MainActor.run {
-            viewModel.handlePickedFile(sampleAudio)
-            viewModel.startPlayback()
-        }
+        await viewModel.handlePickedFile(sampleAudio)
+        await viewModel.startPlayback()
 
         mockPlayer.onFinish?()
 
-        let playCount = await MainActor.run { viewModel.playCount }
+        let playCount = await viewModel.playCount
         XCTAssertEqual(playCount, 1)
         XCTAssertEqual(mockPlayer.restartCallCount, 1)
-        let isPlaying = await MainActor.run { viewModel.isPlaying }
+        let isPlaying = await viewModel.isPlaying
         XCTAssertTrue(isPlaying)
         XCTAssertEqual(defaults.integer(forKey: "mantra_totalPlayCount"), 1)
 
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: "MantraPlayerTests.playback")
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: tempDir)
         }
     }
 
     func testMissingFileShowsAlertAndKeepsCount() async throws {
-        let defaults = UserDefaults(suiteName: "MantraPlayerTests.missingFile")!
-        defaults.removePersistentDomain(forName: "MantraPlayerTests.missingFile")
+        let suiteName = "MantraPlayerTests.missingFile"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
         defaults.set(7, forKey: "mantra_totalPlayCount")
         defaults.set("missing.m4a", forKey: "mantra_audioFileName")
 
         let tempDir = try makeTempDirectory()
 
-        let viewModel = await MainActor.run {
-            MantraPlayerViewModel(
-                userDefaults: defaults,
-                fileManager: FileManager.default,
-                documentsDirectory: tempDir,
-                mantraAudioPlayer: MockAudioPlayer(),
-                bgmAudioPlayer: MockAudioPlayer(),
-                audioSessionConfigurator: StubAudioSessionConfigurator(),
-                nowPlayingUpdater: StubNowPlayingUpdater(),
-                remoteCommandConfigurator: NoopRemoteCommandConfigurator()
-            )
-        }
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: MockAudioPlayer(),
+            bgmAudioPlayer: MockAudioPlayer(),
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator()
+        )
 
-        let hasAudio = await MainActor.run { viewModel.hasAudio }
+        let hasAudio = await viewModel.hasAudio
         XCTAssertFalse(hasAudio)
-        let isAlertPresented = await MainActor.run { viewModel.isAlertPresented }
+        let isAlertPresented = await viewModel.isAlertPresented
         XCTAssertTrue(isAlertPresented)
-        let playCount = await MainActor.run { viewModel.playCount }
+        let playCount = await viewModel.playCount
         XCTAssertEqual(playCount, 7)
-        let alertMessage = await MainActor.run { viewModel.alertMessage }
+        let alertMessage = await viewModel.alertMessage
         XCTAssertEqual(alertMessage, "Audio file not found. Please select again.")
 
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: "MantraPlayerTests.missingFile")
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: tempDir)
         }
     }
 
     func testHandlePickedFileCopiesAndPersistsMetadata() async throws {
-        let defaults = UserDefaults(suiteName: "MantraPlayerTests.import")!
-        defaults.removePersistentDomain(forName: "MantraPlayerTests.import")
+        let suiteName = "MantraPlayerTests.import"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
 
         let tempDir = try makeTempDirectory()
         let sourceURL = tempDir.appendingPathComponent("source.wav")
         try Data([0, 1, 2, 3]).write(to: sourceURL)
 
-        let viewModel = await MainActor.run {
-            MantraPlayerViewModel(
-                userDefaults: defaults,
-                fileManager: FileManager.default,
-                documentsDirectory: tempDir,
-                mantraAudioPlayer: MockAudioPlayer(),
-                bgmAudioPlayer: MockAudioPlayer(),
-                audioSessionConfigurator: StubAudioSessionConfigurator(),
-                nowPlayingUpdater: StubNowPlayingUpdater(),
-                remoteCommandConfigurator: NoopRemoteCommandConfigurator()
-            )
-        }
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: MockAudioPlayer(),
+            bgmAudioPlayer: MockAudioPlayer(),
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator()
+        )
 
-        await MainActor.run {
-            viewModel.handlePickedFile(sourceURL)
-        }
+        await viewModel.handlePickedFile(sourceURL)
 
         let expectedDestination = tempDir.appendingPathComponent("mantra_audio.wav")
         XCTAssertTrue(FileManager.default.fileExists(atPath: expectedDestination.path))
-        let audioDisplayName = await MainActor.run { viewModel.audioDisplayName }
+        let audioDisplayName = await viewModel.audioDisplayName
         XCTAssertEqual(audioDisplayName, "source.wav")
-        let hasAudio = await MainActor.run { viewModel.hasAudio }
+        let hasAudio = await viewModel.hasAudio
         XCTAssertTrue(hasAudio)
         XCTAssertEqual(defaults.string(forKey: "mantra_audioFileName"), "mantra_audio.wav")
         XCTAssertEqual(defaults.string(forKey: "mantra_audioDisplayName"), "source.wav")
 
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: "MantraPlayerTests.import")
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: tempDir)
         }
     }
 
     func testPauseThenResumeKeepsPlaybackPosition() async throws {
-        let defaults = UserDefaults(suiteName: "MantraPlayerTests.resume")!
-        defaults.removePersistentDomain(forName: "MantraPlayerTests.resume")
+        let suiteName = "MantraPlayerTests.resume"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
 
         let tempDir = try makeTempDirectory()
         let sourceURL = tempDir.appendingPathComponent("source.wav")
@@ -131,72 +126,97 @@ final class MantraPlayerTests: XCTestCase {
 
         let mockPlayer = MockAudioPlayer()
 
-        let viewModel = await MainActor.run {
-            MantraPlayerViewModel(
-                userDefaults: defaults,
-                fileManager: FileManager.default,
-                documentsDirectory: tempDir,
-                mantraAudioPlayer: mockPlayer,
-                bgmAudioPlayer: MockAudioPlayer(),
-                audioSessionConfigurator: StubAudioSessionConfigurator(),
-                nowPlayingUpdater: StubNowPlayingUpdater(),
-                remoteCommandConfigurator: NoopRemoteCommandConfigurator()
-            )
-        }
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: mockPlayer,
+            bgmAudioPlayer: MockAudioPlayer(),
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator()
+        )
 
-        await MainActor.run {
-            viewModel.handlePickedFile(sourceURL)
-            viewModel.startPlayback()
+        await viewModel.handlePickedFile(sourceURL)
+        await viewModel.startPlayback()
 
-            mockPlayer.currentTime = 5.0
-            viewModel.pausePlayback()
-            viewModel.startPlayback()
-        }
+        mockPlayer.currentTime = 5.0
+        await viewModel.pausePlayback()
+        await viewModel.startPlayback()
 
         XCTAssertEqual(mockPlayer.currentTime, 5.0, accuracy: 0.001)
         XCTAssertEqual(mockPlayer.playCallCount, 2)
         XCTAssertEqual(mockPlayer.pauseCallCount, 1)
 
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: "MantraPlayerTests.resume")
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: tempDir)
         }
     }
 
     func testBgmSelectionPersistsMetadata() async throws {
-        let defaults = UserDefaults(suiteName: "MantraPlayerTests.bgm")!
-        defaults.removePersistentDomain(forName: "MantraPlayerTests.bgm")
+        let suiteName = "MantraPlayerTests.bgm"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
 
         let tempDir = try makeTempDirectory()
         let sourceURL = tempDir.appendingPathComponent("bgm.m4a")
         try Data([1, 2, 3, 4]).write(to: sourceURL)
 
-        let viewModel = await MainActor.run {
-            MantraPlayerViewModel(
-                userDefaults: defaults,
-                fileManager: FileManager.default,
-                documentsDirectory: tempDir,
-                mantraAudioPlayer: MockAudioPlayer(),
-                bgmAudioPlayer: MockAudioPlayer(),
-                audioSessionConfigurator: StubAudioSessionConfigurator(),
-                nowPlayingUpdater: StubNowPlayingUpdater(),
-                remoteCommandConfigurator: NoopRemoteCommandConfigurator()
-            )
-        }
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: MockAudioPlayer(),
+            bgmAudioPlayer: MockAudioPlayer(),
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator()
+        )
 
-        await MainActor.run {
-            viewModel.handlePickedBgmFile(sourceURL)
-        }
+        await viewModel.handlePickedBgmFile(sourceURL)
 
         let expectedDestination = tempDir.appendingPathComponent("bgm_audio.m4a")
         XCTAssertTrue(FileManager.default.fileExists(atPath: expectedDestination.path))
-        let bgmDisplayName = await MainActor.run { viewModel.bgmDisplayName }
+        let bgmDisplayName = await viewModel.bgmDisplayName
         XCTAssertEqual(bgmDisplayName, "bgm.m4a")
         XCTAssertEqual(defaults.string(forKey: "bgm_audioFileName"), "bgm_audio.m4a")
         XCTAssertEqual(defaults.string(forKey: "bgm_audioDisplayName"), "bgm.m4a")
 
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: "MantraPlayerTests.bgm")
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+    }
+
+    func testSetBgmVolumeUpdatesPlayerAndPersists() async throws {
+        let suiteName = "MantraPlayerTests.bgmVolume"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+
+        let tempDir = try makeTempDirectory()
+        let bgmPlayer = MockAudioPlayer()
+
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: MockAudioPlayer(),
+            bgmAudioPlayer: bgmPlayer,
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator()
+        )
+
+        await viewModel.setBgmVolume(0.2)
+
+        let volume = await viewModel.bgmVolume
+        XCTAssertEqual(volume, 0.2, accuracy: 0.0001)
+        XCTAssertEqual(bgmPlayer.volume, 0.2, accuracy: 0.0001)
+        XCTAssertEqual(defaults.float(forKey: "bgm_volume"), 0.2, accuracy: 0.0001)
+
+        addTeardownBlock {
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: tempDir)
         }
     }
@@ -216,6 +236,7 @@ final class MockAudioPlayer: AudioPlayerControlling {
     private(set) var currentURL: URL?
     var currentTime: TimeInterval = 0
     var duration: TimeInterval = 0
+    var volume: Float = 1.0
 
     func load(url: URL) throws {
         if currentURL != url {

@@ -27,6 +27,33 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("BGM volume")
+                        .font(.headline)
+
+                    HStack(spacing: 12) {
+                        Text("0%")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Slider(
+                            value: Binding(
+                                get: { Double(viewModel.bgmVolume) },
+                                set: { viewModel.setBgmVolume(Float($0)) }
+                            ),
+                            in: 0...1
+                        )
+
+                        Text("100%")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text("Current: \(Int(viewModel.bgmVolume * 100))%")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Button(action: viewModel.togglePlayback) {
                     Text(viewModel.isPlaying ? "⏸ Pause" : "▶︎ Play")
                         .font(.system(size: 22, weight: .bold))

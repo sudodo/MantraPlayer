@@ -6,6 +6,7 @@ protocol AudioPlayerControlling: AnyObject {
     var currentURL: URL? { get }
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
+    var volume: Float { get set }
 
     func load(url: URL) throws
     func setNumberOfLoops(_ loops: Int)
@@ -19,6 +20,11 @@ final class AudioPlayerService: NSObject, AudioPlayerControlling, AVAudioPlayerD
     private var player: AVAudioPlayer?
     private(set) var currentURL: URL?
     var onFinish: (() -> Void)?
+
+    var volume: Float {
+        get { player?.volume ?? 1.0 }
+        set { player?.volume = max(0.0, min(newValue, 1.0)) }
+    }
 
     var currentTime: TimeInterval {
         player?.currentTime ?? 0
