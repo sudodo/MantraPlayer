@@ -2,6 +2,42 @@ import AVFoundation
 import Foundation
 import MediaPlayer
 
+protocol ProvisioningProfileProviding {
+    func fetchExpirationDate() -> Date?
+}
+
+struct EmbeddedProvisioningProfileProvider: ProvisioningProfileProviding {
+    private let bundle: Bundle
+
+    init(bundle: Bundle = .main) {
+        self.bundle = bundle
+    }
+
+    func fetchExpirationDate() -> Date? {
+        guard let profileURL = bundle.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let profileData = try? Data(contentsOf: profileURL),
+              let plistData = extractPlistData(from: profileData),
+              let plistObject = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil),
+              let plist = plistObject as? [String: Any] else {
+            return nil
+        }
+
+        return plist["ExpirationDate"] as? Date
+    }
+
+    private func extractPlistData(from profileData: Data) -> Data? {
+        guard let profileString = String(data: profileData, encoding: .ascii)
+                ?? String(data: profileData, encoding: .utf8),
+              let start = profileString.range(of: "<plist"),
+              let end = profileString.range(of: "</plist>") else {
+            return nil
+        }
+
+        let plistXML = String(profileString[start.lowerBound...end.upperBound])
+        return plistXML.data(using: .utf8)
+    }
+}
+
 protocol AudioSessionConfiguring {
     func configurePlaybackSession() throws
 }
@@ -24,6 +60,8 @@ final class MantraPlayerViewModel: ObservableObject {
     @Published var isAlertPresented = false
     @Published private(set) var alertMessage: String?
     @Published var showResetConfirmation = false
+    @Published private(set) var signingExpiryText = "Signing expiry info unavailable"
+    @Published private(set) var isSigningExpiryWarning = false
 
     var hasAudio: Bool { audioURL != nil }
 
@@ -37,6 +75,9 @@ final class MantraPlayerViewModel: ObservableObject {
     private let audioSessionConfigurator: AudioSessionConfiguring
     private let nowPlayingUpdater: NowPlayingUpdating
     private let remoteCommandConfigurator: RemoteCommandConfiguring
+    private let provisioningProfileProvider: ProvisioningProfileProviding
+    private let nowProvider: () -> Date
+    private let signingExpiryWarningThreshold: TimeInterval
 
     private enum Keys {
         static let playCount = "mantra_totalPlayCount"
@@ -55,7 +96,10 @@ final class MantraPlayerViewModel: ObservableObject {
         bgmAudioPlayer: AudioPlayerControlling = AudioPlayerService(),
         audioSessionConfigurator: AudioSessionConfiguring = DefaultAudioSessionConfigurator(),
         nowPlayingUpdater: NowPlayingUpdating = SystemNowPlayingUpdater(),
-        remoteCommandConfigurator: RemoteCommandConfiguring = SystemRemoteCommandConfigurator()
+        remoteCommandConfigurator: RemoteCommandConfiguring = SystemRemoteCommandConfigurator(),
+        provisioningProfileProvider: ProvisioningProfileProviding = EmbeddedProvisioningProfileProvider(),
+        nowProvider: @escaping () -> Date = Date.init,
+        signingExpiryWarningThreshold: TimeInterval = 3 * 24 * 60 * 60
     ) {
         self.userDefaults = userDefaults
         self.fileManager = fileManager
@@ -65,6 +109,9 @@ final class MantraPlayerViewModel: ObservableObject {
         self.audioSessionConfigurator = audioSessionConfigurator
         self.nowPlayingUpdater = nowPlayingUpdater
         self.remoteCommandConfigurator = remoteCommandConfigurator
+        self.provisioningProfileProvider = provisioningProfileProvider
+        self.nowProvider = nowProvider
+        self.signingExpiryWarningThreshold = signingExpiryWarningThreshold
         self.playCount = userDefaults.integer(forKey: Keys.playCount)
 
         if userDefaults.object(forKey: Keys.bgmVolume) != nil {
@@ -76,6 +123,7 @@ final class MantraPlayerViewModel: ObservableObject {
         loadSavedAudio()
         setupCallbacks()
         observeAudioInterruptions()
+        refreshSigningExpiryStatus()
         remoteCommandConfigurator.configure(
             play: { [weak self] in self?.startPlayback() },
             pause: { [weak self] in self?.pausePlayback() },
@@ -220,6 +268,33 @@ final class MantraPlayerViewModel: ObservableObject {
         persistPlayCount()
         mantraPlayer.restart()
         updateNowPlaying(isPlaying: true)
+    }
+
+    func refreshSigningExpiryStatus() {
+        guard let expirationDate = provisioningProfileProvider.fetchExpirationDate() else {
+            signingExpiryText = "Signing expiry info unavailable"
+            isSigningExpiryWarning = false
+            return
+        }
+
+        let remaining = expirationDate.timeIntervalSince(nowProvider())
+        if remaining <= 0 {
+            signingExpiryText = "Signing has expired"
+            isSigningExpiryWarning = true
+            return
+        }
+
+        let totalHours = max(1, Int(ceil(remaining / 3600)))
+        let days = totalHours / 24
+        let hours = totalHours % 24
+
+        if days > 0 {
+            signingExpiryText = "Signing expires in \(days)d \(hours)h"
+        } else {
+            signingExpiryText = "Signing expires in \(hours)h"
+        }
+
+        isSigningExpiryWarning = remaining <= signingExpiryWarningThreshold
     }
 
     private func setupCallbacks() {

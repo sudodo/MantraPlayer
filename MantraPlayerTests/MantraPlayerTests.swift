@@ -221,6 +221,102 @@ final class MantraPlayerTests: XCTestCase {
         }
     }
 
+    func testSigningExpiryShowsRemainingTimeAndWarningWhenNearExpiry() async throws {
+        let suiteName = "MantraPlayerTests.signingWarning"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+
+        let tempDir = try makeTempDirectory()
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let expiry = now.addingTimeInterval((2 * 24 + 6) * 3600)
+
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: MockAudioPlayer(),
+            bgmAudioPlayer: MockAudioPlayer(),
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator(),
+            provisioningProfileProvider: StubProvisioningProfileProvider(expirationDate: expiry),
+            nowProvider: { now }
+        )
+
+        let signingExpiryText = await viewModel.signingExpiryText
+        XCTAssertEqual(signingExpiryText, "Signing expires in 2d 6h")
+        let isSigningExpiryWarning = await viewModel.isSigningExpiryWarning
+        XCTAssertTrue(isSigningExpiryWarning)
+
+        addTeardownBlock {
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+    }
+
+    func testSigningExpiryShowsExpiredState() async throws {
+        let suiteName = "MantraPlayerTests.signingExpired"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+
+        let tempDir = try makeTempDirectory()
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let expired = now.addingTimeInterval(-60)
+
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: MockAudioPlayer(),
+            bgmAudioPlayer: MockAudioPlayer(),
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator(),
+            provisioningProfileProvider: StubProvisioningProfileProvider(expirationDate: expired),
+            nowProvider: { now }
+        )
+
+        let signingExpiryText = await viewModel.signingExpiryText
+        XCTAssertEqual(signingExpiryText, "Signing has expired")
+        let isSigningExpiryWarning = await viewModel.isSigningExpiryWarning
+        XCTAssertTrue(isSigningExpiryWarning)
+
+        addTeardownBlock {
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+    }
+
+    func testSigningExpiryUnavailableShowsFallbackText() async throws {
+        let suiteName = "MantraPlayerTests.signingUnavailable"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+
+        let tempDir = try makeTempDirectory()
+
+        let viewModel = await MantraPlayerViewModel(
+            userDefaults: defaults,
+            fileManager: FileManager.default,
+            documentsDirectory: tempDir,
+            mantraAudioPlayer: MockAudioPlayer(),
+            bgmAudioPlayer: MockAudioPlayer(),
+            audioSessionConfigurator: StubAudioSessionConfigurator(),
+            nowPlayingUpdater: StubNowPlayingUpdater(),
+            remoteCommandConfigurator: NoopRemoteCommandConfigurator(),
+            provisioningProfileProvider: StubProvisioningProfileProvider(expirationDate: nil)
+        )
+
+        let signingExpiryText = await viewModel.signingExpiryText
+        XCTAssertEqual(signingExpiryText, "Signing expiry info unavailable")
+        let isSigningExpiryWarning = await viewModel.isSigningExpiryWarning
+        XCTAssertFalse(isSigningExpiryWarning)
+
+        addTeardownBlock {
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+    }
+
     private func makeTempDirectory() throws -> URL {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -282,4 +378,12 @@ final class StubNowPlayingUpdater: NowPlayingUpdating {
 
 struct NoopRemoteCommandConfigurator: RemoteCommandConfiguring {
     func configure(play: @escaping () -> Void, pause: @escaping () -> Void, isPlaying: @escaping () -> Bool) { }
+}
+
+struct StubProvisioningProfileProvider: ProvisioningProfileProviding {
+    let expirationDate: Date?
+
+    func fetchExpirationDate() -> Date? {
+        expirationDate
+    }
 }
